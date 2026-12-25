@@ -5,36 +5,100 @@
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Leica M11-P">
 <link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./180.png"><link rel="icon" href="./192.png">
 <title>Leica M11-P · Alan Derinliği</title>
-<style id="theme">body{background:#050505;color:#eee;font:16px system-ui;margin:0;display:grid;place-items:center;min-height:100svh;text-align:center}p{max-width:300px;color:#bbb;line-height:1.5}</style></head>
-<body><main><p role="status">Açılıyor…</p></main>
+<style id="theme">
+body{background:#080808;color:#eee;font:16px system-ui;margin:0;display:grid;place-items:center;min-height:100svh}
+main{width:min(82vw,340px);padding:24px 0}
+h1{font-size:18px;letter-spacing:.025em;border-bottom:1px solid #333;padding-bottom:16px}
+p{color:#ccc;line-height:1.5}
+input,button{box-sizing:border-box;width:100%;min-height:48px;border-radius:6px;font:inherit;padding:10px 12px}
+input{background:#151515;border:1px solid #555;color:white}
+button{margin-top:12px;background:#eee;color:#111;font-weight:600;border:0}
+button:disabled{opacity:.6}
+small{display:block;margin-top:16px;color:#aaa;line-height:1.5}
+</style></head>
+<body><main>
+<h1 hidden>Leica M11-P</h1>
+<p role="status">Açılıyor…</p>
+<form hidden autocomplete="off">
+<input aria-label="Paylaşılan bağlantı" placeholder="Bağlantıyı buraya yapıştır" type="text" inputmode="url" spellcheck="false" autocapitalize="off" required>
+<button type="submit">Uygulamayı aç</button>
+<small>Bağlantı bu cihazda doğrulanır. Sunucuya gönderilmez.</small>
+</form>
+<button id="retry" hidden>Yeniden dene</button>
+</main>
 <script>
-(async()=>{
- const message=document.querySelector('p')
+(()=>{
+ const message=document.querySelector('p'),form=document.querySelector('form')
+ const input=form.querySelector('input'),button=form.querySelector('button'),retry=document.querySelector('#retry')
  const slot='odak-access:'+location.pathname
- let raw=location.hash.slice(1)
- if(!raw)try{raw=localStorage.getItem(slot)}catch{}
- if(!raw||!/^[A-Za-z0-9_-]{43}$/.test(raw)){
-  message.textContent='Uygulamayı açmak için paylaşılan bağlantının tamamını kullanın.'
-  return
+ const valid=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{43}$/.test(value)
+ const hint='WhatsApp’taki bağlantının tamamını kopyalayıp aşağıya yapıştırın.'
+ let busy=false
+ function recover(text){
+  busy=false
+  document.querySelector('h1').hidden=false
+  message.textContent=text
+  form.hidden=false
+  button.disabled=false
+  retry.hidden=true
  }
- let data
- try{
-  const response=await fetch('./a0e065132666513f48dc2c9a.bin')
-  if(!response.ok)throw Error()
-  data=new Uint8Array(await response.arrayBuffer())
- }catch{message.textContent='Uygulama yüklenemedi. İnternet bağlantınızı kontrol edip tekrar deneyin.';return}
- try{
-  const bytes=Uint8Array.from(atob(raw.replaceAll('-','+').replaceAll('_','/')+'='),c=>c.charCodeAt(0))
-  const key=await crypto.subtle.importKey('raw',bytes,'AES-GCM',false,['decrypt'])
-  const clear=await crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(0,12)},key,data.slice(12))
-  const {markup,style,program}=JSON.parse(new TextDecoder().decode(clear))
+ form.onsubmit=event=>{
+  event.preventDefault()
+  let url
+  try{url=new URL(input.value.trim())}catch{}
+  if(!url||url.origin!==location.origin||url.pathname!==location.pathname||!valid(url.hash.slice(1))){
+   recover('Bağlantı eksik veya yanlış. '+hint)
+   input.select()
+   return
+  }
+  unlock(url.hash.slice(1))
+ }
+ async function unlock(raw){
+  if(busy)return
+  if(!valid(raw))return recover(hint)
+  busy=true
+  button.disabled=true
+  message.textContent='Açılıyor…'
+  retry.hidden=true
+  let data
+  try{
+   const response=await fetch('./0df8deb6c02df1a42ff44393.bin')
+   if(!response.ok)throw Error()
+   data=new Uint8Array(await response.arrayBuffer())
+  }catch{
+   busy=false
+   form.hidden=true
+   message.textContent='Uygulama yüklenemedi. İnternet bağlantınızı kontrol edin.'
+   retry.hidden=false
+   retry.onclick=()=>unlock(raw)
+   return
+  }
+  let payload
+  try{
+   const bytes=Uint8Array.from(atob(raw.replaceAll('-','+').replaceAll('_','/')+'='),c=>c.charCodeAt(0))
+   const key=await crypto.subtle.importKey('raw',bytes,'AES-GCM',false,['decrypt'])
+   const clear=await crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(0,12)},key,data.slice(12))
+   payload=JSON.parse(new TextDecoder().decode(clear))
+  }catch{
+   return recover('Bağlantı doğrulanamadı. '+hint)
+  }
   try{localStorage.setItem(slot,raw)}catch{}
-  document.getElementById('theme').textContent=style
+  if(location.hash!=='#'+raw)try{history.replaceState(null,'','#'+raw)}catch{}
+  window.removeEventListener('hashchange',start)
+  input.value=''
+  document.getElementById('theme').textContent=payload.style
   document.body.className='app'
-  document.body.innerHTML=markup
+  document.body.innerHTML=payload.markup
   const script=document.createElement('script')
-  script.textContent='(()=>{'+program+'})()'
+  script.textContent='(()=>{'+payload.program+'})()'
   document.body.append(script)
- }catch{message.textContent='Bağlantı geçersiz. Size gönderilen bağlantıyı yeniden açın.'}
+ }
+ function start(){
+  let raw=location.hash.slice(1)
+  if(!raw)try{raw=localStorage.getItem(slot)}catch{}
+  unlock(raw)
+ }
+ window.addEventListener('hashchange',start)
+ start()
 })()
 </script></body></html>
