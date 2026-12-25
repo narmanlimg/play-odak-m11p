@@ -5,8 +5,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Leica M11-P">
 <link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./180.png"><link rel="icon" href="./192.png">
 <title>Leica M11-P · Alan Derinliği</title>
-<style id="theme">body{background:#050505;color:#eee;font:16px system-ui;margin:0;display:grid;place-items:center;min-height:100svh;text-align:center}img{width:76px;border-radius:24%}b{display:block;letter-spacing:.2em}p{max-width:300px;color:#bbb;line-height:1.5}</style></head>
-<body><main><img src="./180.png" alt=""><b>Leica M11-P</b><p role="status">Açılıyor…</p></main>
+<style id="theme">body{background:#050505;color:#eee;font:16px system-ui;margin:0;display:grid;place-items:center;min-height:100svh;text-align:center}p{max-width:300px;color:#bbb;line-height:1.5}</style></head>
+<body><main><p role="status">Açılıyor…</p></main>
 <script>
 (async()=>{
  const message=document.querySelector('p')
@@ -19,7 +19,7 @@
  }
  let data
  try{
-  const response=await fetch('./ea7001fc91afbaca194f3fb2.bin')
+  const response=await fetch('./114fe270895b2665854ab166.bin')
   if(!response.ok)throw Error()
   data=new Uint8Array(await response.arrayBuffer())
  }catch{message.textContent='Uygulama yüklenemedi. İnternet bağlantınızı kontrol edip tekrar deneyin.';return}
