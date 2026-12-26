@@ -4,6 +4,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Metrik">
 <link rel="manifest" href="./manifest.webmanifest?v=metrik"><link rel="apple-touch-icon" href="./180.png?v=metrik"><link rel="icon" href="./192.png?v=metrik">
+<meta name="metrik-release" content="1798291400937:5ff2c7d29f2f1056744a83c9.bin">
 <title>Metrik · Alan Derinliği</title>
 <style id="theme">
 body{background:#080808;color:#eee;font:16px system-ui;margin:0;display:grid;place-items:center;min-height:100svh}
@@ -33,6 +34,60 @@ small{display:block;margin-top:16px;color:#aaa;line-height:1.5}
  const slot='odak-access:'+location.pathname
  const valid=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{43}$/.test(value)
  const hint='WhatsApp’taki bağlantının tamamını kopyalayıp aşağıya yapıştırın.'
+ const [version,file]=document.querySelector('meta[name="metrik-release"]').content.split(':')
+ async function decode(data,key){
+  const clear=await crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(0,12)},key,data.slice(12))
+  return JSON.parse(new TextDecoder().decode(clear))
+ }
+ function watchUpdates(key,raw){
+  let checking=false,pending=null
+  const pointers=new Set()
+  function install(){
+   if(!pending||document.hidden||pointers.size||document.querySelector('dialog[open]'))return
+   const target=new URL(location.href)
+   target.searchParams.set('v',pending)
+   target.hash=raw
+   pending=null
+   location.replace(target.href)
+  }
+  async function check(){
+   if(document.hidden||checking)return
+   if(pending)return install()
+   checking=true
+   const controller=new AbortController()
+   const timeout=setTimeout(()=>controller.abort(),12000)
+   const options={cache:'no-store',redirect:'error',signal:controller.signal}
+   try{
+    // Read the release marker and package name from the same published file.
+    const res=await fetch('./?check='+Date.now(),options)
+    if(!res.ok)return
+    const match=(await res.text()).match(/<meta name="metrik-release" content="(\d{13}):([a-f0-9]{24}\.bin)">/)
+    if(!match||match[1]<=version||match[1]===new URL(location.href).searchParams.get('v'))return
+    const next=await fetch('./'+match[2],{signal:controller.signal,redirect:'error'})
+    if(!next.ok)return
+    const data=new Uint8Array(await next.arrayBuffer())
+    const payload=await decode(data,key)
+    if(!payload.markup||!payload.style||!payload.program)return
+    pending=match[1]
+    install()
+   }catch{
+    // An interrupted check must leave the current calculator usable.
+   }finally{clearTimeout(timeout);checking=false}
+  }
+  document.addEventListener('pointerdown',e=>pointers.add(e.pointerId),true)
+  for(const type of ['pointerup','pointercancel'])document.addEventListener(type,e=>{
+   pointers.delete(e.pointerId)
+   if(pending)setTimeout(install,100)
+  },true)
+  document.addEventListener('close',install,true)
+  document.addEventListener('visibilitychange',()=>{
+   if(document.hidden)pointers.clear()
+   else check()
+  })
+  window.addEventListener('pageshow',e=>{if(e.persisted)check()})
+  window.addEventListener('online',check)
+  check()
+ }
  let busy=false
  function recover(text){
   busy=false
@@ -62,7 +117,7 @@ small{display:block;margin-top:16px;color:#aaa;line-height:1.5}
   retry.hidden=true
   let data
   try{
-   const response=await fetch('./52ac9bfb05555bd81ee35c33.bin')
+   const response=await fetch('./'+file)
    if(!response.ok)throw Error()
    data=new Uint8Array(await response.arrayBuffer())
   }catch{
@@ -73,12 +128,11 @@ small{display:block;margin-top:16px;color:#aaa;line-height:1.5}
    retry.onclick=()=>unlock(raw)
    return
   }
-  let payload
+  let payload,key
   try{
    const bytes=Uint8Array.from(atob(raw.replaceAll('-','+').replaceAll('_','/')+'='),c=>c.charCodeAt(0))
-   const key=await crypto.subtle.importKey('raw',bytes,'AES-GCM',false,['decrypt'])
-   const clear=await crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(0,12)},key,data.slice(12))
-   payload=JSON.parse(new TextDecoder().decode(clear))
+   key=await crypto.subtle.importKey('raw',bytes,'AES-GCM',false,['decrypt'])
+   payload=await decode(data,key)
   }catch{
    return recover('Bağlantı doğrulanamadı. '+hint)
   }
@@ -92,6 +146,7 @@ small{display:block;margin-top:16px;color:#aaa;line-height:1.5}
   const script=document.createElement('script')
   script.textContent='(()=>{'+payload.program+'})()'
   document.body.append(script)
+  watchUpdates(key,raw)
  }
  function start(){
   let raw=location.hash.slice(1)
